@@ -1,0 +1,91 @@
+\documentclass[12pt]{article}
+\usepackage{amsmath}
+\usepackage{geometry}
+\geometry{margin=1in}
+\usepackage{setspace}
+\setstretch{1.15}
+\usepackage{titlesec}
+\titleformat{\section}{\large\bfseries}{\thesection.}{1em}{}
+
+\begin{document}
+
+\title{Surrogate-Based AI Swimmer Model}
+\author{James Widner}
+\date{\today}
+\maketitle
+
+\section{Overview}
+This system models and optimizes human-like freestyle swimming using a hybrid physics and machine-learning approach that replaces expensive CFD with a fast, data-driven hydrodynamic surrogate.
+
+\section{Surrogate Model}
+For every segment and timestep, the surrogate predicts local fluid forces and moments $(\mathbf{F}, \mathbf{M})$ given its instantaneous motion and context.
+
+\subsection*{Inputs per segment}
+Relative linear and angular velocity, orientation (6-D rotation representation), area/length, local depth, distances to walls and free surface, overall swimmer speed, Reynolds and Froude numbers, and a short motion history (4--8 frames).
+
+\subsection*{Outputs}
+Dimensionless force and moment coefficients $C_F, C_M$ converted to physical forces by
+\begin{align}
+\mathbf{F} &= \tfrac{1}{2}\rho A \|\mathbf{v}_{rel}\|^2 C_F, \\
+\mathbf{M} &= \tfrac{1}{2}\rho A L \|\mathbf{v}_{rel}\|^2 C_M .
+\end{align}
+
+Training data combine analytic hydrodynamic formulas (drag, lift, added mass) with a limited set of high-fidelity CFD or SPH simulations for selected limb motions.
+Models: small MLPs or GRUs (3--6 layers $\times$ 128--256 units) trained on $10^5$--$10^6$ samples using PyTorch. Ensemble training provides mean and uncertainty estimates. Features and targets are non-dimensionalized for stability.
+
+\section{Dynamic Simulation}
+At each 2--5\,ms timestep:
+\begin{enumerate}
+    \item Compute per-segment input features (including short history).
+    \item Query the surrogate for forces/moments.
+    \item Add buoyancy, gravity, and light damping.
+    \item Integrate multibody dynamics (MuJoCo, Bullet, or custom engine).
+    \item Update state and log data.
+\end{enumerate}
+This runs hundreds to thousands of times faster than full CFD while maintaining physically grounded interactions.
+
+\section{AI Control and Optimization}
+Control variables are either joint torques or compact phase parameters describing stroke timing and amplitude.
+
+\subsection*{Objectives}
+\begin{itemize}
+    \item \textbf{Sprint speed at equal power:} maximize average forward velocity while penalizing total mechanical work.
+    \item \textbf{Efficiency:} minimize cost of transport (energy per distance).
+\end{itemize}
+
+Training methods:
+\begin{itemize}
+    \item CMA-ES for initial phase-parameter search.
+    \item PPO or SAC for continuous torque control refinement.
+\end{itemize}
+Observations include joint states, body pose, velocity, and relevant water-context variables. Domain randomization ($\pm$10--15\,\% on drag/lift coefficients, mass, viscosity, limb length) improves robustness.
+
+\section{Curriculum and Runtime}
+Start in calm water at fixed depth, then gradually add buoyancy imbalance, wall/surface effects, and random disturbances.
+Typical training on two RTX~2070 GPUs:
+\begin{itemize}
+    \item CMA-ES baseline convergence: 6--24\,h.
+    \item PPO fine-tuning: 1--3\,days.
+\end{itemize}
+Each update uses 64k--128k steps; multiple environments run in parallel for throughput.
+
+\section{Validation and Active Learning}
+Uncertainty peaks in surrogate predictions trigger small supplemental CFD runs to refine training data (``active learning'').
+Final candidate strokes are validated with short CFD simulations (e.g., one arm cycle or leg kick) to confirm thrust and efficiency within $\pm$10--15\,\%.
+
+\section{Deliverables and Claims}
+This setup constitutes a genuine fluid--body interaction model where limb motion alters computed hydrodynamic forces in real time.
+It allows comparative evaluation of freestyle variants and the training of AI controllers that balance speed and energetic efficiency.
+While not a full-domain CFD of an Olympic pool, it captures the essential physics for ranking propulsion strategies under controlled, validated assumptions.
+
+\section{Typical Performance and Cost}
+\begin{itemize}
+    \item Simulation speed: hundreds--thousands of timesteps per second on dual RTX~2070s.
+    \item Surrogate training: hours to one day.
+    \item Optimization: days.
+    \item Optional CFD validation: several days of compute per case.
+\end{itemize}
+
+Existing hardware: 2 dell G5s oldies so were probably gonna canabalizd them to build one PC.
+
+\end{document}
